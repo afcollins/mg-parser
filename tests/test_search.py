@@ -73,6 +73,14 @@ class SearchWindowTests(unittest.TestCase):
         self.assertEqual(log_pod['first_event'], '2026-01-01T01:00:00Z')
         self.assertEqual(log_pod['last_event'], '2026-01-01T01:00:00Z')
 
+    def test_search_includes_pod_node(self):
+        """Search results include the node where the pod was scheduled."""
+        pods = self.query.search_pods('2026-01-01T00:00:00Z', '2026-01-01T23:59:59Z')
+        by_name = {pod['name']: pod for pod in pods}
+        self.assertEqual(by_name['log-only-pod']['node'], 'node-a')
+        self.assertEqual(by_name['events-pod']['node'], 'node-b')
+        self.assertEqual(by_name['mixed-pod']['node'], 'node-c')
+
     def test_search_includes_events_and_uid_matched_log_pods(self):
         """Pods from K8s events and UID-matched log events still appear."""
         pods = self.query.search_pods('2026-01-01T00:00:00Z', '2026-01-01T23:59:59Z')

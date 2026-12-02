@@ -865,7 +865,7 @@ class PodLifecycleQuery:
         cursor = self.db.conn.cursor()
 
         cursor.execute("""
-            SELECT p.uid, p.namespace, p.name,
+            SELECT p.uid, p.namespace, p.name, p.node,
                    MIN(m.event_time) as first_event,
                    MAX(m.event_time) as last_event
             FROM pods p
@@ -886,7 +886,7 @@ class PodLifecycleQuery:
                   ON le.namespace = p2.namespace AND le.pod_name = p2.name
                 WHERE le.timestamp >= ? AND le.timestamp <= ?
             ) m ON m.uid = p.uid
-            GROUP BY p.uid, p.namespace, p.name
+            GROUP BY p.uid, p.namespace, p.name, p.node
             ORDER BY first_event
         """, (time_start, time_end, time_start, time_end, time_start, time_end))
 
@@ -899,7 +899,7 @@ class OutputFormatter:
     @staticmethod
     def format_search_csv(pods: List[Dict]) -> str:
         """Format search results as CSV."""
-        fieldnames = ['uid', 'namespace', 'name', 'first_event', 'last_event']
+        fieldnames = ['uid', 'namespace', 'name', 'node', 'first_event', 'last_event']
         output = io.StringIO(newline='')
         writer = csv.DictWriter(output, fieldnames=fieldnames, extrasaction='ignore')
         writer.writeheader()
@@ -1093,10 +1093,11 @@ def main():
             print(OutputFormatter.format_search_csv(pods), end='')
         else:
             print(f"\nFound {len(pods)} pods scheduled between {args.time_start} and {args.time_end}:")
-            print(f"\n{'UID':<38} {'Namespace':<30} {'Name':<40} {'First Event':<28} {'Last Event':<28}")
-            print(f"{'-'*165}")
+            print(f"\n{'UID':<38} {'Namespace':<30} {'Name':<40} {'Node':<35} {'First Event':<28} {'Last Event':<28}")
+            print(f"{'-'*201}")
             for pod in pods:
-                print(f"{pod['uid']:<38} {pod['namespace']:<30} {pod['name']:<40} {pod['first_event']:<28} {pod['last_event']:<28}")
+                node = pod.get('node') or 'N/A'
+                print(f"{pod['uid']:<38} {pod['namespace']:<30} {pod['name']:<40} {node:<35} {pod['first_event']:<28} {pod['last_event']:<28}")
             print()
 
     elif args.list:
