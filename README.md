@@ -84,6 +84,10 @@ python3 pod_lifecycle_tracker.py --search \
   --time-end "2026-04-30T02:00:00Z"
 ```
 
+The search covers both K8s events (`events.yaml`) and kubelet/crio/scheduler
+log events, so pods known only from node logs (synthetic `log-...` UIDs) are
+included. First/last event times are merged across both sources.
+
 For machine-readable results, add `--csv`:
 
 ```bash

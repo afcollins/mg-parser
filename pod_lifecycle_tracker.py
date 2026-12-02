@@ -694,21 +694,48 @@ class PodLifecycleQuery:
             params.append(namespace)
 
         if time_start or time_end:
-            # Join with events to filter by time
-            query = """
+            # Match pods with K8s events or kubelet/crio/scheduler log events
+            # in the window. Log events usually carry no pod UID, so match
+            # them by namespace/pod name (plus UID when present).
+            events_where = []
+            logs_where = []
+            window_params = []
+            if time_start:
+                events_where.append("e.event_time >= ?")
+                logs_where.append("le.timestamp >= ?")
+                window_params.append(time_start)
+            if time_end:
+                events_where.append("e.event_time <= ?")
+                logs_where.append("le.timestamp <= ?")
+                window_params.append(time_end)
+            events_where_sql = " AND ".join(events_where)
+            logs_where_sql = " AND ".join(logs_where)
+
+            query = f"""
                 SELECT DISTINCT p.* FROM pods p
-                JOIN events e ON p.uid = e.pod_uid
+                JOIN (
+                    SELECT e.pod_uid AS uid
+                    FROM events e
+                    WHERE e.pod_uid IS NOT NULL AND {events_where_sql}
+                    UNION
+                    SELECT p2.uid AS uid
+                    FROM pods p2
+                    JOIN log_events le ON le.pod_uid = p2.uid
+                    WHERE {logs_where_sql}
+                    UNION
+                    SELECT p2.uid AS uid
+                    FROM pods p2
+                    JOIN log_events le
+                      ON le.namespace = p2.namespace AND le.pod_name = p2.name
+                    WHERE {logs_where_sql}
+                ) m ON m.uid = p.uid
                 WHERE 1=1
             """
             if namespace:
                 query += " AND p.namespace = ?"
-                params.append(namespace)
-            if time_start:
-                query += " AND e.event_time >= ?"
-                params.append(time_start)
-            if time_end:
-                query += " AND e.event_time <= ?"
-                params.append(time_end)
+            # Window params repeat once per UNION branch, then the outer
+            # namespace filter (already collected in params) binds last.
+            params = window_params * 3 + params
 
         cursor.execute(query, params)
         return [dict(row) for row in cursor.fetchall()]
@@ -829,19 +856,39 @@ class PodLifecycleQuery:
         return stats
 
     def search_pods(self, time_start: str, time_end: str) -> List[Dict]:
-        """Quick search for pods scheduled within time window."""
+        """Quick search for pods with events within time window.
+
+        Covers both K8s events (matched by pod UID) and kubelet/crio/
+        scheduler log events (matched by pod UID when present, otherwise
+        by namespace/pod name, since log events usually record no UID).
+        """
         cursor = self.db.conn.cursor()
 
         cursor.execute("""
-            SELECT DISTINCT p.uid, p.namespace, p.name,
-                   MIN(e.event_time) as first_event,
-                   MAX(e.event_time) as last_event
+            SELECT p.uid, p.namespace, p.name,
+                   MIN(m.event_time) as first_event,
+                   MAX(m.event_time) as last_event
             FROM pods p
-            JOIN events e ON p.uid = e.pod_uid
-            WHERE e.event_time >= ? AND e.event_time <= ?
-            GROUP BY p.uid
+            JOIN (
+                SELECT e.pod_uid AS uid, e.event_time AS event_time
+                FROM events e
+                WHERE e.pod_uid IS NOT NULL
+                  AND e.event_time >= ? AND e.event_time <= ?
+                UNION ALL
+                SELECT p2.uid AS uid, le.timestamp AS event_time
+                FROM pods p2
+                JOIN log_events le ON le.pod_uid = p2.uid
+                WHERE le.timestamp >= ? AND le.timestamp <= ?
+                UNION ALL
+                SELECT p2.uid AS uid, le.timestamp AS event_time
+                FROM pods p2
+                JOIN log_events le
+                  ON le.namespace = p2.namespace AND le.pod_name = p2.name
+                WHERE le.timestamp >= ? AND le.timestamp <= ?
+            ) m ON m.uid = p.uid
+            GROUP BY p.uid, p.namespace, p.name
             ORDER BY first_event
-        """, (time_start, time_end))
+        """, (time_start, time_end, time_start, time_end, time_start, time_end))
 
         return [dict(row) for row in cursor.fetchall()]
 
@@ -1007,7 +1054,7 @@ def main():
     parser.add_argument('--time-start', help='Start time filter (ISO format)')
     parser.add_argument('--time-end', help='End time filter (ISO format)')
     parser.add_argument('--search', action='store_true',
-                       help='Quick search for pods in time window (requires --time-start and --time-end)')
+                       help='Quick search for pods in time window, covering K8s events and kubelet/crio/scheduler log events (requires --time-start and --time-end)')
     parser.add_argument('--csv', action='store_true',
                        help='Output --search or --list results as CSV')
 
