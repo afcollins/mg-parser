@@ -947,7 +947,7 @@ class OutputFormatter:
                 'time': event['timestamp'],
                 'source': event['log_source'],
                 'type': event['log_level'],
-                'message': event['message'][:100]
+                'message': event['message'][:200]
             })
 
         all_events.sort(key=lambda x: x['time'] if x['time'] else '')
@@ -956,7 +956,7 @@ class OutputFormatter:
         output.append(f"{'-'*80}")
 
         for event in all_events:
-            output.append(f"{event['time']:<28} {event['source']:<12} {event['type']:<15} {event['message'][:45]}")
+            output.append(f"{event['time']:<28} {event['source']:<12} {event['type']:<15} {event['message'][:200]}")
 
         if lifecycle['containers']:
             output.append(f"\n{'-'*80}")
@@ -1093,11 +1093,11 @@ def main():
             print(OutputFormatter.format_search_csv(pods), end='')
         else:
             print(f"\nFound {len(pods)} pods scheduled between {args.time_start} and {args.time_end}:")
-            print(f"\n{'UID':<38} {'Namespace':<30} {'Name':<40} {'Node':<35} {'First Event':<28} {'Last Event':<28}")
+            print(f"\n{'UID':<38} {'First Event':<27} {'Last Event':<27} {'Node':<35} {'Namespace':<30} {'Name':<40}")
             print(f"{'-'*201}")
             for pod in pods:
                 node = pod.get('node') or 'N/A'
-                print(f"{pod['uid']:<38} {pod['namespace']:<30} {pod['name']:<40} {node:<35} {pod['first_event']:<28} {pod['last_event']:<28}")
+                print(f"{pod['uid']:<38} {pod['first_event']:<27.27} {pod['last_event']:<27.27} {node:<35.35} {pod['namespace']:<30} {pod['name']:<40}")
             print()
 
     elif args.list:
