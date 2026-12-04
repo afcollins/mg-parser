@@ -19,6 +19,7 @@ import json
 import io
 import re
 import os
+import sys
 import hashlib
 from pathlib import Path
 from datetime import datetime
@@ -1218,4 +1219,19 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    try:
+        try:
+            main()
+        finally:
+            # Flush before leaving the try, so a closed pipe raises a
+            # catchable BrokenPipeError here rather than failing during
+            # interpreter shutdown (which prints "Exception ignored"
+            # noise and forces exit code 120).
+            sys.stdout.flush()
+    except BrokenPipeError:
+        # Output consumer (e.g. less, head) closed the pipe early. Redirect
+        # stdout to devnull so Python's shutdown flush doesn't raise a second
+        # BrokenPipeError, then exit quietly.
+        devnull = os.open(os.devnull, os.O_WRONLY)
+        os.dup2(devnull, sys.stdout.fileno())
+        sys.exit(1)
