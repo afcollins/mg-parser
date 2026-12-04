@@ -917,21 +917,8 @@ class OutputFormatter:
         return output.getvalue()
 
     @staticmethod
-    def format_timeline(lifecycle: Dict) -> str:
-        """Format pod lifecycle as timeline."""
-        output = []
-        output.append(f"\n{'='*80}")
-        output.append(f"Pod Lifecycle Timeline")
-        output.append(f"{'='*80}")
-
-        pod = lifecycle['pod']
-        output.append(f"Pod: {pod['namespace']}/{pod['name']}")
-        output.append(f"UID: {pod['uid']}")
-        output.append(f"Node: {pod['node']}")
-        output.append(f"Created: {pod['created_at']}")
-        output.append(f"\n{'-'*80}")
-
-        # Merge and sort all events
+    def merge_timeline_events(lifecycle: Dict) -> List[Dict]:
+        """Merge K8s events and log events into a single sorted timeline."""
         all_events = []
 
         for event in lifecycle['events']:
@@ -947,10 +934,38 @@ class OutputFormatter:
                 'time': event['timestamp'],
                 'source': event['log_source'],
                 'type': event['log_level'],
-                'message': event['message'][:200]
+                'message': event['message']
             })
 
         all_events.sort(key=lambda x: x['time'] if x['time'] else '')
+        return all_events
+
+    @staticmethod
+    def format_timeline_csv(lifecycle: Dict) -> str:
+        """Format pod lifecycle timeline as CSV."""
+        fieldnames = ['time', 'source', 'type', 'message']
+        output = io.StringIO(newline='')
+        writer = csv.DictWriter(output, fieldnames=fieldnames, extrasaction='ignore')
+        writer.writeheader()
+        writer.writerows(OutputFormatter.merge_timeline_events(lifecycle))
+        return output.getvalue()
+
+    @staticmethod
+    def format_timeline(lifecycle: Dict) -> str:
+        """Format pod lifecycle as timeline."""
+        output = []
+        output.append(f"\n{'='*80}")
+        output.append(f"Pod Lifecycle Timeline")
+        output.append(f"{'='*80}")
+
+        pod = lifecycle['pod']
+        output.append(f"Pod: {pod['namespace']}/{pod['name']}")
+        output.append(f"UID: {pod['uid']}")
+        output.append(f"Node: {pod['node']}")
+        output.append(f"Created: {pod['created_at']}")
+        output.append(f"\n{'-'*80}")
+
+        all_events = OutputFormatter.merge_timeline_events(lifecycle)
 
         output.append(f"{'Time':<28} {'Source':<12} {'Type':<15} {'Message':<50}")
         output.append(f"{'-'*80}")
@@ -1056,7 +1071,7 @@ def main():
     parser.add_argument('--search', action='store_true',
                        help='Quick search for pods in time window, covering K8s events and kubelet/crio/scheduler log events (requires --time-start and --time-end)')
     parser.add_argument('--csv', action='store_true',
-                       help='Output --search or --list results as CSV')
+                       help='Output --search, --list, or --pod results as CSV')
 
     args = parser.parse_args()
 
@@ -1124,7 +1139,10 @@ def main():
             lifecycle = query.get_pod_lifecycle(pod_uid=args.pod)
 
         if lifecycle:
-            print(OutputFormatter.format_timeline(lifecycle))
+            if args.csv:
+                print(OutputFormatter.format_timeline_csv(lifecycle), end='')
+            else:
+                print(OutputFormatter.format_timeline(lifecycle))
         else:
             print(f"Pod not found: {args.pod}")
 

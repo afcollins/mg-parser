@@ -130,6 +130,9 @@ python3 pod_lifecycle_tracker.py --pod "openshift-ingress/router-default-6c9764f
 
 # By UID
 python3 pod_lifecycle_tracker.py --pod "0eb2183a-30f2-4e8e-8d55-f2520b1f26a6"
+
+# As CSV
+python3 pod_lifecycle_tracker.py --pod "openshift-ingress/router-default-6c9764f4c4-4xbxg" --csv > timeline.csv
 ```
 
 **Statistics:**

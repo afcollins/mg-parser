@@ -51,6 +51,12 @@ python3 pod_lifecycle_tracker.py --pod "openshift-ingress/router-default-6c9764f
 python3 pod_lifecycle_tracker.py --pod "0eb2183a-30f2-4e8e-8d55-f2520b1f26a6"
 ```
 
+To export the timeline as CSV (one row per event, full messages):
+
+```bash
+python3 pod_lifecycle_tracker.py --pod "openshift-ingress/router-default-6c9764f4c4-4xbxg" --csv > timeline.csv
+```
+
 Shows:
 - Pod metadata (UID, node, created time)
 - **Merged timeline** of K8s events + kubelet logs (sorted by timestamp)

@@ -105,6 +105,13 @@ python3 pod_lifecycle_tracker.py --pod "openshift-ingress/router-default-6c9764f
 python3 pod_lifecycle_tracker.py --pod "abc123-uid-456"
 ```
 
+Export the pod timeline (merged K8s events and kubelet/crio/scheduler log
+events, sorted by time, with full untruncated messages) as CSV:
+
+```bash
+python3 pod_lifecycle_tracker.py --pod "openshift-ingress/router-default-6c9764f4c4-4xbxg" --csv > timeline.csv
+```
+
 **List all pods:**
 ```bash
 # All pods
