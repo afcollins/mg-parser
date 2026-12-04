@@ -88,6 +88,10 @@ The search covers both K8s events (`events.yaml`) and kubelet/crio/scheduler
 log events, so pods known only from node logs (synthetic `log-...` UIDs) are
 included. First/last event times are merged across both sources.
 
+Time bounds accept ISO timestamps (`2026-04-30T01:30:00Z`), space-separated
+timestamps (`2026-04-30 01:30:00`), or bare dates (`2026-04-30`, which as an
+end bound covers the whole day). Both boundary seconds are inclusive.
+
 For machine-readable results, add `--csv`:
 
 ```bash
@@ -128,6 +132,9 @@ python3 pod_lifecycle_tracker.py --list \
   --time-start "2026-04-30T01:00:00Z" \
   --time-end "2026-04-30T02:00:00Z"
 ```
+
+(Time bounds also accept `2026-04-30 01:00:00` or a bare date; see the
+search section above.)
 
 **Summary statistics:**
 ```bash

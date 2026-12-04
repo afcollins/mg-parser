@@ -1042,6 +1042,57 @@ class OutputFormatter:
         return '\n'.join(output)
 
 
+# Shape of a --time-start/--time-end value. Stored timestamps are canonical
+# ISO strings ("2026-12-01T10:13:20.308265Z") and queries compare them
+# lexicographically, so bounds must be normalized to a matching form.
+TIME_FILTER_RE = re.compile(
+    r'^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2})(?::(\d{2}))?(?:\.(\d+))?)?$'
+)
+
+
+def normalize_time_filter(value: str, is_end: bool = False) -> str:
+    """Normalize a --time-start/--time-end value for SQL comparison.
+
+    Accepts ISO-like timestamps with either a 'T' or space separator,
+    optional seconds, optional fractional seconds, and an optional trailing
+    'Z': "2026-12-01 10:13:20", "2026-12-01T10:13:20.5Z". A bare date
+    ("2026-12-01") means start of day, or end of day when is_end is set.
+
+    Queries compare timestamps as strings with >= / <=, so the start bound
+    carries no trailing 'Z' while the end bound does. Both boundary seconds
+    are then fully included regardless of the stored fractional precision
+    (".5" and no-fraction variants sort on the intended side of each bound).
+    """
+    raw = value.strip()
+    if raw.endswith('Z') or raw.endswith('z'):
+        raw = raw[:-1]
+
+    match = TIME_FILTER_RE.match(raw)
+    if not match:
+        raise ValueError(
+            f"unrecognized time format {value!r}; expected e.g. "
+            "'2026-12-01 10:13:20', '2026-12-01T10:13:20Z', or '2026-12-01'"
+        )
+
+    date_part, hour_part, second_part, fraction = match.groups()
+
+    if not hour_part:
+        # Bare date: an end bound covers the whole day.
+        datetime.fromisoformat(date_part)
+        return f"{date_part}T23:59:59Z" if is_end else f"{date_part}T00:00:00"
+
+    # Validate calendar values (bad month/hour/minute/second) via the
+    # standard parser; the fraction is already constrained to digits.
+    time_part = hour_part + (':' + second_part if second_part else '')
+    datetime.fromisoformat(f"{date_part}T{time_part}")
+
+    canonical = f"{date_part}T{time_part}"
+    if fraction:
+        canonical += f".{fraction}"
+
+    return canonical + 'Z' if is_end else canonical
+
+
 def main():
     parser = argparse.ArgumentParser(description='OpenShift Pod Lifecycle Tracker')
     parser.add_argument('must_gather_path', nargs='?', default='.',
@@ -1066,8 +1117,12 @@ def main():
                        help='Show double-scheduled pods')
     parser.add_argument('--pod', help='Show lifecycle for specific pod (UID or namespace/name)')
     parser.add_argument('--namespace', help='Filter by namespace')
-    parser.add_argument('--time-start', help='Start time filter (ISO format)')
-    parser.add_argument('--time-end', help='End time filter (ISO format)')
+    parser.add_argument('--time-start',
+                        help='Start time filter, e.g. "2026-12-01 10:13:20", '
+                             '"2026-12-01T10:13:20Z", or "2026-12-01"')
+    parser.add_argument('--time-end',
+                        help='End time filter, e.g. "2026-12-01 10:13:20", '
+                             '"2026-12-01T10:13:20Z", or "2026-12-01" (whole day)')
     parser.add_argument('--search', action='store_true',
                        help='Quick search for pods in time window, covering K8s events and kubelet/crio/scheduler log events (requires --time-start and --time-end)')
     parser.add_argument('--csv', action='store_true',
@@ -1079,6 +1134,16 @@ def main():
         parser.error('--progress-interval must be at least 1')
     if args.commit_interval < 1:
         parser.error('--commit-interval must be at least 1')
+
+    # Normalize time bounds to the canonical ISO form the queries compare
+    # against as strings.
+    try:
+        if args.time_start is not None:
+            args.time_start = normalize_time_filter(args.time_start)
+        if args.time_end is not None:
+            args.time_end = normalize_time_filter(args.time_end, is_end=True)
+    except ValueError as exc:
+        parser.error(str(exc))
 
     # Initialize database
     db = PodLifecycleDB(args.db)

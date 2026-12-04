@@ -29,6 +29,10 @@ python3 pod_lifecycle_tracker.py --search \
 # Output: table with UID, namespace, name, first/last event times
 ```
 
+Time bounds also accept space-separated timestamps (`2026-04-30 01:34:00`)
+or bare dates (`2026-04-30`, whole day as an end bound). Boundary seconds
+are inclusive.
+
 To export the matching pods as CSV:
 
 ```bash
